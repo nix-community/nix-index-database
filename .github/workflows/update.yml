@@ -107,7 +107,7 @@ jobs:
           system-features = nixos-test benchmark big-parallel kvm
     # for nix-index
     - name: Setup cachix
-      uses: cachix/cachix-action@v17
+      uses: cachix/cachix-action@v18
       with:
         name: mic92
         signingKey: '${{ secrets.CACHIX_SIGNING_KEY }}'
