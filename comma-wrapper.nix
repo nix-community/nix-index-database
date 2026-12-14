@@ -19,6 +19,12 @@ symlinkJoin {
       wrapProgram "$out/bin/$cmd" \
         --set NIX_INDEX_DATABASE $databaseDirectory
     done
+
+    for f in $out/share/comma/*; do
+      target=$(readlink -f $f); rm $f
+      substitute $target $f \
+        --replace-fail ${commaOverridden} $out
+    done
   '';
 
   meta.mainProgram = "comma";
