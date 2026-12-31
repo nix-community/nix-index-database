@@ -23,6 +23,24 @@ jobs:
         nix flake update --commit-lock-file
         git push origin HEAD:main
 
+  stable-version:
+    runs-on: ubuntu-latest
+    name: Resolve latest stable version
+    outputs:
+      stable_version: ${{ steps.resolve.outputs.stable_version }}
+    steps:
+    - name: Resolve latest stable version
+      id: resolve
+      run: |
+        version=$(git ls-remote --branches --sort=version:refname \
+          https://github.com/NixOS/nixpkgs 'refs/heads/nixpkgs-[0-9][0-9].[0-9][0-9]' \
+          | awk -F- 'END { print $2 }')
+        if [[ -z "$version" ]]; then
+          echo "::error::could not resolve any nixpkgs-* stable branch"
+          exit 1
+        fi
+        echo "stable_version=$version" | tee -a "$GITHUB_OUTPUT"
+
   create-release:
     runs-on: ubuntu-latest
     name: Create Release
@@ -47,7 +65,7 @@ jobs:
 
   index:
     runs-on: ubuntu-latest
-    needs: create-release
+    needs: [create-release, stable-version]
     strategy:
       matrix:
         system: ['x86_64-linux', 'aarch64-linux', 'aarch64-darwin']
@@ -121,11 +139,11 @@ jobs:
         mv ./${{ matrix.system }}-index-small/files ./index-${{ matrix.system }}-small
     - name: generate stable full nix-index database
       run: |
-        nix shell --inputs-from .# nixpkgs#nix-index -c nix-index --db ./${{ matrix.system }}-index-stable --system ${{matrix.system}} --nixpkgs 'https://github.com/NixOS/nixpkgs/archive/${{ endsWith(matrix.system, '-darwin') && 'nixpkgs-26.05-darwin' || 'nixos-26.05' }}.tar.gz' 2>&1 | grep -v '+ generating index:'
+        nix run github:nix-community/nix-index#nix-index -- --db ./${{ matrix.system }}-index-stable --system ${{matrix.system}} --nixpkgs "https://github.com/NixOS/nixpkgs/archive/nixpkgs-${{ needs.stable-version.outputs.stable_version }}.tar.gz" 2>&1 | grep -v '+ generating index:'
         mv ./${{ matrix.system }}-index-stable/files ./index-${{ matrix.system }}-stable
     - name: generate stable small nix-index database
       run: |
-        nix shell --inputs-from .# nixpkgs#nix-index -c nix-index --db ./${{ matrix.system }}-index-stable-small --system ${{matrix.system}} --nixpkgs 'https://github.com/NixOS/nixpkgs/archive/${{ endsWith(matrix.system, '-darwin') && 'nixpkgs-26.05-darwin' || 'nixos-26.05' }}.tar.gz' --filter-prefix '/bin/' 2>&1 | grep -v '+ generating index:'
+        nix run github:nix-community/nix-index#nix-index -- --db ./${{ matrix.system }}-index-stable-small --system ${{matrix.system}} --nixpkgs "https://github.com/NixOS/nixpkgs/archive/nixpkgs-${{ needs.stable-version.outputs.stable_version }}.tar.gz" --filter-prefix '/bin/' 2>&1 | grep -v '+ generating index:'
         mv ./${{ matrix.system }}-index-stable-small/files ./index-${{ matrix.system }}-stable-small
     - name: hash index
       id: hashes
